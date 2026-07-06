@@ -1,0 +1,13 @@
+# Media files (too large for git, store in Drive)
+*.mp4
+Pic*.png
+Pic*.jpg
+Pic*.jpeg
+pic*.webp
+pic*.jpg
+
+# Large Excel file (18MB) - keep smaller outreach xlsx only
+UPS_Stores_Canada.xlsx
+
+# Superseded data
+ups_stores_canada.csv

@@ -1,0 +1,507 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UPS Stores Canada - Interactive Map</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<style>
+  html,body{margin:0;padding:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}
+  #topbar{position:absolute;top:0;left:0;right:0;height:56px;background:linear-gradient(90deg,#351C15,#4a2a1e);color:#FFB500;z-index:1000;display:flex;align-items:center;padding:0 20px;box-shadow:0 2px 8px rgba(0,0,0,.25);}
+  #topbar h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.5px;}
+  #topbar .count{margin-left:auto;background:#FFB500;color:#351C15;padding:6px 14px;border-radius:20px;font-weight:700;font-size:14px;}
+  #topbar select,#topbar input{margin-left:12px;padding:6px 10px;border-radius:6px;border:1px solid #FFB500;background:#fff;color:#351C15;font-weight:600;font-size:13px;}
+  #topbar input{width:110px;}
+  #topbar button{margin-left:8px;padding:6px 12px;border-radius:6px;border:1px solid #FFB500;background:#FFB500;color:#351C15;font-weight:700;cursor:pointer;font-size:12px;}
+  #topbar button:hover{background:#fff;}
+  #map{position:absolute;top:56px;left:0;right:0;bottom:0;}
+  .ups-pin,.ups-cluster{width:40px;height:40px;display:flex;align-items:center;justify-content:center;background:transparent;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4));position:relative;}
+  .ups-pin img,.ups-cluster img{width:100%;height:100%;object-fit:contain;}
+  .ups-cluster .badge{position:absolute;top:-6px;right:-10px;min-width:22px;height:22px;padding:0 6px;background:#351C15;color:#FFB500;border:2px solid #FFB500;border-radius:12px;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4);line-height:1;}
+  .marker-cluster{background:transparent !important;}
+  .marker-cluster div{background:transparent !important;}
+  .marker-cluster span{display:none !important;}
+  .leaflet-popup-content{margin:14px 16px;min-width:220px;font-size:14px;}
+  .leaflet-popup-content h3{margin:0 0 6px;color:#351C15;font-size:16px;}
+  .leaflet-popup-content .prov{display:inline-block;background:#FFB500;color:#351C15;padding:2px 8px;border-radius:10px;font-weight:700;font-size:11px;margin-bottom:8px;}
+  .leaflet-popup-content a{color:#351C15;font-weight:600;text-decoration:none;}
+  .leaflet-popup-content a:hover{text-decoration:underline;}
+  .leaflet-popup-content .row{margin:4px 0;color:#333;}
+  .leaflet-popup-content .row b{color:#555;font-weight:600;}
+</style>
+</head>
+<body>
+<div id="topbar">
+  <h1>UPS STORES CANADA</h1>
+  <select id="provFilter" title="Filter by Province">
+    <option value="">All Provinces</option>
+    <option>AB</option><option>BC</option><option>MB</option><option>NB</option>
+    <option>NL</option><option>NS/PE</option><option>ON</option><option>QC</option><option>SK</option>
+  </select>
+  <input id="numFilter" list="storeList" placeholder="Store #" title="Type a store number or pick from list" autocomplete="off" />
+  <datalist id="storeList"></datalist>
+  <button id="clearBtn" title="Clear all filters">Clear</button>
+  <span class="count" id="count">0 stores</span>
+</div>
+<div id="map"></div>
+<script>
+const stores = [
+  {n:578,city:'Calgary',street:'2060 Symons Valley Pkwy. NW, Unit #3014',phone:'',prov:'?',url:'https://www.theupsstore.ca/578/',email:'store578@theupsstore.ca',lat:51.1740254,lon:-114.1086315},
+  {n:453,city:'',street:'',phone:'(780) 406-5050',prov:'AB',url:'https://www.theupsstore.ca/453/',email:'store453@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:253,city:'Airdrie',street:'203 - 304 Main Street SE',phone:'(403) 316-6245',prov:'AB',url:'https://www.theupsstore.ca/253/',email:'store253@theupsstore.ca',lat:51.2859700,lon:-114.0106200},
+  {n:28,city:'Calgary',street:'Kingsland Plaza, 7620 Elbow Dr SW',phone:'(403) 640-4214',prov:'AB',url:'https://www.theupsstore.ca/28/',email:'store28@theupsstore.ca',lat:50.9854558,lon:-114.0824874},
+  {n:31,city:'Calgary',street:'10816 Macleod Trail South, Unit 440, Willow Park Village',phone:'(403) 271-0914',prov:'AB',url:'https://www.theupsstore.ca/31/',email:'store31@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:36,city:'Calgary',street:'1500 14th Street SW',phone:'(403) 244-3212',prov:'AB',url:'https://www.theupsstore.ca/36/',email:'store36@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:43,city:'Calgary',street:'Westhills Towne Centre, 246 Stewart Green SW',phone:'(403) 686-0027',prov:'AB',url:'https://www.theupsstore.ca/43/',email:'store43@theupsstore.ca',lat:51.0157721,lon:-114.1693872},
+  {n:45,city:'Calgary',street:'London Town Square, 235 - 3545 32 Ave NE',phone:'(403) 250-8805',prov:'AB',url:'https://www.theupsstore.ca/45/',email:'store45@theupsstore.ca',lat:51.0809700,lon:-113.9845961},
+  {n:67,city:'Calgary',street:'Beddington Towne Centre, 300 - 8120 Beddington Blvd NW',phone:'(403) 274-1919',prov:'AB',url:'https://www.theupsstore.ca/67/',email:'store67@theupsstore.ca',lat:51.1266546,lon:-114.0734867},
+  {n:74,city:'Calgary',street:'2949 17th Avenue S.E.',phone:'(403) 235-0064',prov:'AB',url:'https://www.theupsstore.ca/74/',email:'store74@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:98,city:'Calgary',street:'Shaganappi Village Mall, 305 - 4625 Varsity Dr NW',phone:'(403) 286-9556',prov:'AB',url:'https://www.theupsstore.ca/98/',email:'store98@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:108,city:'Calgary',street:'234-5149 Country Hills Boulevard Northwest',phone:'(403) 547-4000',prov:'AB',url:'https://www.theupsstore.ca/108/',email:'store108@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:158,city:'Calgary',street:'1811 4th Street SW',phone:'(403) 541-9024',prov:'AB',url:'https://www.theupsstore.ca/158/',email:'store158@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:243,city:'Calgary',street:'919 Centre St NW',phone:'(403) 276-1155',prov:'AB',url:'https://www.theupsstore.ca/243/',email:'store243@theupsstore.ca',lat:51.0879370,lon:-114.0638602},
+  {n:260,city:'Calgary',street:'Kensington Place, 104 - 1240 Kensington Rd NW',phone:'(403) 313-6245',prov:'AB',url:'https://www.theupsstore.ca/260/',email:'store260@theupsstore.ca',lat:51.0527983,lon:-114.0911689},
+  {n:264,city:'Calgary',street:'Country Hills Town Centre, 612 - 500 Country Hills Blvd NE',phone:'(403) 226-9361',prov:'AB',url:'https://www.theupsstore.ca/264/',email:'store264@theupsstore.ca',lat:51.1551590,lon:-114.0586211},
+  {n:319,city:'Calgary',street:'Suncor Energy Centre, #100, 111-5th Ave SW',phone:'(403) 777-5288',prov:'AB',url:'https://www.theupsstore.ca/319/',email:'store319@theupsstore.ca',lat:51.0480024,lon:-114.0644628},
+  {n:335,city:'Calgary',street:'The Stanley Park Place, 4649 Macleod Trail SW',phone:'(403) 800-0073',prov:'AB',url:'https://www.theupsstore.ca/335/',email:'store335@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:434,city:'Calgary',street:'Shepard Regional Centre, 370 - 5222 130th Ave SE',phone:'(403) 203-3080',prov:'AB',url:'https://www.theupsstore.ca/434/',email:'store434@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:466,city:'Calgary',street:'A6433 Bowness Rd NW',phone:'(403) 247-6594',prov:'AB',url:'https://www.theupsstore.ca/466/',email:'store466@theupsstore.ca',lat:51.0861908,lon:-114.1815351},
+  {n:521,city:'Calgary',street:'700 8th Avenue SW',phone:'(403) 455-4002',prov:'AB',url:'https://www.theupsstore.ca/521/',email:'store521@theupsstore.ca',lat:51.0456064,lon:-114.0575410},
+  {n:258,city:'Canmore',street:'104 - 743 Railway Ave',phone:'(403) 609-3224',prov:'AB',url:'https://www.theupsstore.ca/258/',email:'store258@theupsstore.ca',lat:51.0906980,lon:-115.3548292},
+  {n:133,city:'Edmonton',street:'11007 Jasper Ave N.W',phone:'(780) 448-5898',prov:'AB',url:'https://www.theupsstore.ca/133/',email:'store133@theupsstore.ca',lat:53.5462055,lon:-113.4912410},
+  {n:278,city:'Edmonton',street:'10654 - 82nd Ave',phone:'(780) 414-5800',prov:'AB',url:'https://www.theupsstore.ca/278/',email:'store278@theupsstore.ca',lat:53.5179191,lon:-113.4533245},
+  {n:300,city:'Edmonton',street:'Westgate Shopping Centre, 17008 - 90th Ave',phone:'(780) 484-6002',prov:'AB',url:'https://www.theupsstore.ca/300/',email:'store300@theupsstore.ca',lat:53.5462055,lon:-113.4912410},
+  {n:367,city:'Edmonton',street:'Parsons Place Shopping Centre, 3428 - 99th St NW',phone:'(780) 485-9891',prov:'AB',url:'https://www.theupsstore.ca/367/',email:'store367@theupsstore.ca',lat:53.5462055,lon:-113.4912410},
+  {n:372,city:'Edmonton',street:'Terwillegar Heights Towne Square, 14032 23rd Avenue',phone:'(780) 434-7676',prov:'AB',url:'https://www.theupsstore.ca/372/',email:'store372@theupsstore.ca',lat:53.4554879,lon:-113.5643543},
+  {n:411,city:'Edmonton',street:'9218 Ellerslie Rd SW',phone:'(780) 490-7452',prov:'AB',url:'https://www.theupsstore.ca/411/',email:'store411@theupsstore.ca',lat:53.4252562,lon:-113.4775578},
+  {n:419,city:'Edmonton',street:'6556 28th Ave NW',phone:'(780) 463-3364',prov:'AB',url:'https://www.theupsstore.ca/419/',email:'store419@theupsstore.ca',lat:53.5462055,lon:-113.4912410},
+  {n:289,city:'Grande Prairie',street:'103, 9899 112th Ave',phone:'(780) 830-3079',prov:'AB',url:'https://www.theupsstore.ca/289/',email:'store289@theupsstore.ca',lat:55.1613818,lon:-118.8855256},
+  {n:174,city:'Lethbridge',street:'North Centre Place, 210A 12A Street N',phone:'(403) 328-8618',prov:'AB',url:'https://www.theupsstore.ca/174/',email:'store174@theupsstore.ca',lat:49.6945782,lon:-112.8331033},
+  {n:282,city:'Okotoks',street:'14 - 900 Village Lane',phone:'(403) 995-2280',prov:'AB',url:'https://www.theupsstore.ca/282/',email:'store282@theupsstore.ca',lat:50.7253685,lon:-113.9750820},
+  {n:266,city:'Sherwood Park',street:'314 - 222 Baseline Rd',phone:'(825) 218-4788',prov:'AB',url:'https://www.theupsstore.ca/266/',email:'store266@theupsstore.ca',lat:53.5415415,lon:-113.3108875},
+  {n:65,city:'St. Albert',street:'Inglewood Towne Centre, 11 Bellerose Dr, Unit 3',phone:'(780) 460-3666',prov:'AB',url:'https://www.theupsstore.ca/65/',email:'store65@theupsstore.ca',lat:53.6459175,lon:-113.6248384},
+  {n:392,city:'Stony Plain',street:'108 - 4301B South Park Dr',phone:'(780) 963-7066',prov:'AB',url:'https://www.theupsstore.ca/392/',email:'store392@theupsstore.ca',lat:53.5289862,lon:-114.0048730},
+  {n:34,city:'Abbotsford',street:'4 - 32465 South Fraser Way',phone:'(604) 855-9923',prov:'BC',url:'https://www.theupsstore.ca/34/',email:'store34@theupsstore.ca',lat:49.0521162,lon:-122.3294790},
+  {n:9,city:'Burnaby',street:'4974 Kingsway Avenue',phone:'(604) 435-8142',prov:'BC',url:'https://www.theupsstore.ca/9/',email:'store9@theupsstore.ca',lat:49.2186751,lon:-122.9529850},
+  {n:325,city:'Burnaby',street:'4111 Hastings St',phone:'(604) 205-5888',prov:'BC',url:'https://www.theupsstore.ca/325/',email:'store325@theupsstore.ca',lat:49.2811857,lon:-123.0137677},
+  {n:456,city:'Burnaby',street:'105 - 7655 Edmonds St',phone:'(604) 528-9232',prov:'BC',url:'https://www.theupsstore.ca/456/',email:'store456@theupsstore.ca',lat:49.2433804,lon:-122.9725450},
+  {n:215,city:'Campbell River',street:'1434 Ironwood St, Campbell River Common',phone:'(250) 286-3500',prov:'BC',url:'https://www.theupsstore.ca/215/',email:'store215@theupsstore.ca',lat:50.0286423,lon:-125.2558711},
+  {n:244,city:'Chilliwack',street:'8 - 6014 Vedder Rd',phone:'(604) 858-9938',prov:'BC',url:'https://www.theupsstore.ca/244/',email:'store244@theupsstore.ca',lat:49.1709788,lon:-121.9525500},
+  {n:296,city:'Chilliwack',street:'Southgate Shopping Centre, 9 - 45905 Yale Rd',phone:'(604) 795-5541',prov:'BC',url:'https://www.theupsstore.ca/296/',email:'store296@theupsstore.ca',lat:49.1672627,lon:-121.9590408},
+  {n:382,city:'Cloverdale',street:'102-17750 56 Avenue, Clover Square Village',phone:'(604) 575-5095',prov:'BC',url:'https://www.theupsstore.ca/382/',email:'store382@theupsstore.ca',lat:49.1161848,lon:-122.7214847},
+  {n:181,city:'Coquitlam',street:'Burquitlam Plaza, 552 Clarke Rd, Unit 407',phone:'(604) 931-6377',prov:'BC',url:'https://www.theupsstore.ca/181/',email:'store181@theupsstore.ca',lat:49.2613679,lon:-122.8885943},
+  {n:77,city:'Delta',street:'Ladner Centre, 5148 Ladner Trunk Rd.',phone:'(604) 940-2080',prov:'BC',url:'https://www.theupsstore.ca/77/',email:'store77@theupsstore.ca',lat:49.0894247,lon:-123.0795978},
+  {n:61,city:'Kamloops',street:'230 - 1210 Summit Dr',phone:'(250) 372-5665',prov:'BC',url:'https://www.theupsstore.ca/61/',email:'store61@theupsstore.ca',lat:50.6654048,lon:-120.3512038},
+  {n:238,city:'Kelowna',street:'Mission Park Shopping Centre, 9 - 3151 Lakeshore Rd',phone:'(250) 860-3334',prov:'BC',url:'https://www.theupsstore.ca/238/',email:'store238@theupsstore.ca',lat:49.8879177,lon:-119.4959020},
+  {n:166,city:'Langley',street:'Mountain View Plaza, 505 - 8840 210th St',phone:'(604) 882-1990',prov:'BC',url:'https://www.theupsstore.ca/166/',email:'store166@theupsstore.ca',lat:49.1631795,lon:-122.6364985},
+  {n:366,city:'Maple Ridge',street:'260 - 22529 Lougheed Highway',phone:'(604) 476-2210',prov:'BC',url:'https://www.theupsstore.ca/366/',email:'store366@theupsstore.ca',lat:49.2197345,lon:-122.5997070},
+  {n:160,city:'New Westminster',street:'Columbia Square Plaza, 104 - 1015 Columbia St',phone:'(604) 522-6264',prov:'BC',url:'https://www.theupsstore.ca/160/',email:'store160@theupsstore.ca',lat:49.2008803,lon:-122.9177558},
+  {n:187,city:'North Vancouver',street:'1641 Lonsdale Ave',phone:'(604) 990-4722',prov:'BC',url:'https://www.theupsstore.ca/187/',email:'store187@theupsstore.ca',lat:49.3192240,lon:-123.0724202},
+  {n:197,city:'North Vancouver',street:'Park & Tilford Shopping Centre, 718 - 333 Brooksbank Ave',phone:'(604) 904-0086',prov:'BC',url:'https://www.theupsstore.ca/197/',email:'store197@theupsstore.ca',lat:49.3206294,lon:-123.0737925},
+  {n:78,city:'Penticton',street:'Martin Street Plaza, 437 Martin St Unit #113',phone:'(250) 493-6245',prov:'BC',url:'https://www.theupsstore.ca/78/',email:'store78@theupsstore.ca',lat:49.5003268,lon:-119.5932490},
+  {n:91,city:'Port Coquitlam',street:'Poco Place Shopping Centre, 34A - 2755 Lougheed Highway',phone:'(604) 945-3650',prov:'BC',url:'https://www.theupsstore.ca/91/',email:'store91@theupsstore.ca',lat:49.2621643,lon:-122.7805420},
+  {n:248,city:'Port Moody',street:'255 Newport Drive, Newport Village',phone:'(604) 461-9333',prov:'BC',url:'https://www.theupsstore.ca/248/',email:'store248@theupsstore.ca',lat:49.2829947,lon:-122.8258803},
+  {n:58,city:'Richmond',street:'Garden City Shopping Centre, 185 - 9040 Blundell Rd',phone:'(604) 231-9643',prov:'BC',url:'https://www.theupsstore.ca/58/',email:'store58@theupsstore.ca',lat:49.1544557,lon:-123.1239153},
+  {n:257,city:'Richmond',street:'Blundell Centre, Unit 186-8120 No. 2 Road',phone:'(604) 304-0077',prov:'BC',url:'https://www.theupsstore.ca/257/',email:'store257@theupsstore.ca',lat:49.1537605,lon:-123.1566955},
+  {n:474,city:'Richmond',street:'3080 - 11666 Steveston Hwy',phone:'(604) 271-1501',prov:'BC',url:'https://www.theupsstore.ca/474/',email:'store474@theupsstore.ca',lat:49.1321222,lon:-123.0950880},
+  {n:471,city:'Squamish',street:'38109 Second Avenue',phone:'(604) 390-1100',prov:'BC',url:'https://www.theupsstore.ca/471/',email:'store471@theupsstore.ca',lat:49.7006210,lon:-123.1534643},
+  {n:17,city:'Surrey',street:'7184 120th Street',phone:'(604) 591-9995',prov:'BC',url:'https://www.theupsstore.ca/17/',email:'store17@theupsstore.ca',lat:49.1913033,lon:-122.8491430},
+  {n:38,city:'Surrey',street:'Impact Plaza, 151 - 10090 152nd St',phone:'(604) 589-8150',prov:'BC',url:'https://www.theupsstore.ca/38/',email:'store38@theupsstore.ca',lat:49.1851876,lon:-122.7994815},
+  {n:52,city:'Surrey',street:'Westbrook Centre, 19567 Fraser Hwy',phone:'(604) 532-8509',prov:'BC',url:'https://www.theupsstore.ca/52/',email:'store52@theupsstore.ca',lat:49.1150057,lon:-122.6809112},
+  {n:88,city:'Surrey',street:'7360 137 St #1104',phone:'(604) 572-6245',prov:'BC',url:'https://www.theupsstore.ca/88/',email:'store88@theupsstore.ca',lat:49.1364020,lon:-122.8425810},
+  {n:92,city:'Surrey',street:'Peninsula Village Shopping Centre, 800 - 15355 24th Ave',phone:'(604) 535-0052',prov:'BC',url:'https://www.theupsstore.ca/92/',email:'store92@theupsstore.ca',lat:49.1913033,lon:-122.8491430},
+  {n:327,city:'Surrey',street:'Fleetwood Park Village, 102 - 15910 Fraser Highway',phone:'(604) 594-2241',prov:'BC',url:'https://www.theupsstore.ca/327/',email:'store327@theupsstore.ca',lat:49.1579038,lon:-122.7816225},
+  {n:473,city:'Surrey',street:'1A - 12830 96th Avenue',phone:'(604) 498-0400',prov:'BC',url:'https://www.theupsstore.ca/473/',email:'store473@theupsstore.ca',lat:49.1913033,lon:-122.8491430},
+  {n:42,city:'Vancouver',street:'125A Denman Place Mall, 1030 Denman St',phone:'(604) 689-1243',prov:'BC',url:'https://www.theupsstore.ca/42/',email:'store42@theupsstore.ca',lat:49.2608724,lon:-123.1139520},
+  {n:57,city:'Vancouver',street:'1001 West Broadway, Unit 101',phone:'(604) 732-4147',prov:'BC',url:'https://www.theupsstore.ca/57/',email:'store57@theupsstore.ca',lat:49.2637842,lon:-123.1270853},
+  {n:94,city:'Vancouver',street:'1685 Chestnut Street',phone:'(604) 731-1048',prov:'BC',url:'https://www.theupsstore.ca/94/',email:'store94@theupsstore.ca',lat:49.2708985,lon:-123.1465771},
+  {n:117,city:'Vancouver',street:'Sinclair Centre, R142 - 757 West Hastings St',phone:'(604) 688-8848',prov:'BC',url:'https://www.theupsstore.ca/117/',email:'store117@theupsstore.ca',lat:49.2858905,lon:-123.1138846},
+  {n:146,city:'Vancouver',street:'8623 Granville St',phone:'(604) 263-8777',prov:'BC',url:'https://www.theupsstore.ca/146/',email:'store146@theupsstore.ca',lat:49.2753770,lon:-123.1288504},
+  {n:177,city:'Vancouver',street:'3381 Cambie Street',phone:'(604) 871-0038',prov:'BC',url:'https://www.theupsstore.ca/177/',email:'store177@theupsstore.ca',lat:49.2552329,lon:-123.1153320},
+  {n:205,city:'Vancouver',street:'5525 West Blvd',phone:'(604) 263-6245',prov:'BC',url:'https://www.theupsstore.ca/205/',email:'store205@theupsstore.ca',lat:49.2360983,lon:-123.1557043},
+  {n:209,city:'Vancouver',street:'1231 Pacific Blvd',phone:'(604) 608-6681',prov:'BC',url:'https://www.theupsstore.ca/209/',email:'store209@theupsstore.ca',lat:49.2739383,lon:-123.1226409},
+  {n:212,city:'Vancouver',street:'2912 West Broadway',phone:'(604) 739-9070',prov:'BC',url:'https://www.theupsstore.ca/212/',email:'store212@theupsstore.ca',lat:49.2637564,lon:-123.1473614},
+  {n:230,city:'Vancouver',street:'4481 W. 10th Ave., Point Grey / UBC',phone:'(604) 221-8168',prov:'BC',url:'https://www.theupsstore.ca/230/',email:'store230@theupsstore.ca',lat:49.2627093,lon:-123.1432803},
+  {n:239,city:'Vancouver',street:'2242 Kingsway',phone:'(604) 438-8017',prov:'BC',url:'https://www.theupsstore.ca/239/',email:'store239@theupsstore.ca',lat:49.2425535,lon:-123.0599820},
+  {n:347,city:'Vancouver',street:'6647 Fraser St',phone:'(604) 326-6860',prov:'BC',url:'https://www.theupsstore.ca/347/',email:'store347@theupsstore.ca',lat:49.2241028,lon:-123.0909952},
+  {n:407,city:'Vancouver',street:'2818 Main St',phone:'(604) 874-6860',prov:'BC',url:'https://www.theupsstore.ca/407/',email:'store407@theupsstore.ca',lat:49.2599067,lon:-123.1008080},
+  {n:424,city:'Vancouver',street:'1290 Howe Street',phone:'(604) 559-5446',prov:'BC',url:'https://www.theupsstore.ca/424/',email:'store424@theupsstore.ca',lat:49.2767290,lon:-123.1284750},
+  {n:446,city:'Vancouver',street:'3345 Kingsway',phone:'(604) 566-9105',prov:'BC',url:'https://www.theupsstore.ca/446/',email:'store446@theupsstore.ca',lat:49.2335333,lon:-123.0343110},
+  {n:501,city:'Vancouver',street:'71 West 2nd Ave',phone:'(604) 620-8881',prov:'BC',url:'https://www.theupsstore.ca/501/',email:'store501@theupsstore.ca',lat:49.2694588,lon:-123.1059361},
+  {n:104,city:'Vernon',street:'116 - 5100 Anderson Way',phone:'(250) 549-3020',prov:'BC',url:'https://www.theupsstore.ca/104/',email:'store104@theupsstore.ca',lat:50.2668671,lon:-119.2718157},
+  {n:116,city:'Victoria',street:'Harris Green Village, 185 - 911 Yates St',phone:'(250) 380-7023',prov:'BC',url:'https://www.theupsstore.ca/116/',email:'store116@theupsstore.ca',lat:48.4283182,lon:-123.3649530},
+  {n:199,city:'Victoria',street:'1581 - H Hillside Ave',phone:'(250) 370-0446',prov:'BC',url:'https://www.theupsstore.ca/199/',email:'store199@theupsstore.ca',lat:48.4283182,lon:-123.3649530},
+  {n:269,city:'Victoria',street:'179 - 2945 Jacklin Road',phone:'(250) 391-8802',prov:'BC',url:'https://www.theupsstore.ca/269/',email:'store269@theupsstore.ca',lat:48.4283182,lon:-123.3649530},
+  {n:482,city:'Victoria',street:'2223A Oak Bay Ave',phone:'(778) 265-8222',prov:'BC',url:'https://www.theupsstore.ca/482/',email:'store482@theupsstore.ca',lat:48.4264788,lon:-123.3330384},
+  {n:142,city:'West Kelowna',street:'Westbank Towne Centre, 22 - 2475 Dobbin Rd',phone:'(250) 768-2012',prov:'BC',url:'https://www.theupsstore.ca/142/',email:'store142@theupsstore.ca',lat:49.8585784,lon:-119.5828760},
+  {n:48,city:'West Vancouver',street:'1489 Marine Dr',phone:'(604) 926-3542',prov:'BC',url:'https://www.theupsstore.ca/48/',email:'store48@theupsstore.ca',lat:49.3284155,lon:-123.1563565},
+  {n:157,city:'Whistler',street:'102 - 4369 Main St',phone:'(604) 932-7028',prov:'BC',url:'https://www.theupsstore.ca/157/',email:'store157@theupsstore.ca',lat:50.1171903,lon:-122.9543022},
+  {n:396,city:'Brandon',street:'Keystone Village Mall, Unit E 1300 18th St',phone:'(204) 728-9494',prov:'MB',url:'https://www.theupsstore.ca/396/',email:'store396@theupsstore.ca',lat:49.8511143,lon:-99.9608924},
+  {n:334,city:'Steinbach',street:'3 - 20 Brandt St',phone:'(204) 326-1998',prov:'MB',url:'https://www.theupsstore.ca/334/',email:'store334@theupsstore.ca',lat:49.5233029,lon:-96.6912624},
+  {n:86,city:'Winnipeg',street:'St. Vital Square, 23 - 845 Dakota St',phone:'(204) 255-7060',prov:'MB',url:'https://www.theupsstore.ca/86/',email:'store86@theupsstore.ca',lat:49.8303419,lon:-97.1058920},
+  {n:90,city:'Winnipeg',street:'Tuxedo Park Shopping Centre, 162 - 2025 Corydon Ave',phone:'(204) 488-5010',prov:'MB',url:'https://www.theupsstore.ca/90/',email:'store90@theupsstore.ca',lat:49.8672831,lon:-97.2118360},
+  {n:189,city:'Winnipeg',street:'Richmond West Plaza, 35 - 2855 Pembina Highway',phone:'(204) 261-8155',prov:'MB',url:'https://www.theupsstore.ca/189/',email:'store189@theupsstore.ca',lat:49.8955367,lon:-97.1384584},
+  {n:321,city:'Winnipeg',street:'3 - 212 Henderson Hwy',phone:'(204) 958-4256',prov:'MB',url:'https://www.theupsstore.ca/321/',email:'store321@theupsstore.ca',lat:49.9140711,lon:-97.1155280},
+  {n:326,city:'Winnipeg',street:'1364 McPhillips St',phone:'(204) 632-8333',prov:'MB',url:'https://www.theupsstore.ca/326/',email:'store326@theupsstore.ca',lat:49.9399078,lon:-97.1598311},
+  {n:357,city:'Winnipeg',street:'2 Donald Street, Unit #4',phone:'(204) 477-1691',prov:'MB',url:'https://www.theupsstore.ca/357/',email:'store357@theupsstore.ca',lat:49.8778424,lon:-97.1393942},
+  {n:380,city:'Winnipeg',street:'Kenaston Common, 210 - 1600 Kenaston Blvd',phone:'(204) 487-7652',prov:'MB',url:'https://www.theupsstore.ca/380/',email:'store380@theupsstore.ca',lat:49.8225087,lon:-97.2074170},
+  {n:431,city:'Winnipeg',street:'120 - 1400 Ellice Ave',phone:'(204) 779-8672',prov:'MB',url:'https://www.theupsstore.ca/431/',email:'store431@theupsstore.ca',lat:49.8955367,lon:-97.1384584},
+  {n:481,city:'Winnipeg',street:'25-1128 Henderson Highway',phone:'(204) 417-6899',prov:'MB',url:'https://www.theupsstore.ca/481/',email:'store481@theupsstore.ca',lat:49.9389202,lon:-97.0931392},
+  {n:496,city:'Winnipeg',street:'3 - 363 Broadway, At Carlton Street',phone:'(204) 504-9626',prov:'MB',url:'https://www.theupsstore.ca/496/',email:'store496@theupsstore.ca',lat:49.8874230,lon:-97.1432874},
+  {n:101,city:'Fredericton',street:'527 Dundonald St',phone:'(506) 451-0889',prov:'NB',url:'https://www.theupsstore.ca/101/',email:'store101@theupsstore.ca',lat:45.9541907,lon:-66.6474682},
+  {n:81,city:'Moncton',street:'331 Elmwood Dr, Suite 4',phone:'(506) 383-4445',prov:'NB',url:'https://www.theupsstore.ca/81/',email:'store81@theupsstore.ca',lat:46.1153404,lon:-64.7723502},
+  {n:314,city:'Moncton',street:'Mapleton Plaza, 80 Mapleton Road, Unit 11',phone:'(506) 388-2212',prov:'NB',url:'https://www.theupsstore.ca/314/',email:'store314@theupsstore.ca',lat:46.0985679,lon:-64.8004265},
+  {n:186,city:'Rothesay',street:'126C Hampton Road',phone:'(506) 847-9000',prov:'NB',url:'https://www.theupsstore.ca/186/',email:'store186@theupsstore.ca',lat:45.4011814,lon:-65.9757881},
+  {n:200,city:'Saint John',street:'337 Rothesay Avenue',phone:'(506) 693-2679',prov:'NB',url:'https://www.theupsstore.ca/200/',email:'store200@theupsstore.ca',lat:45.2992576,lon:-66.0384935},
+  {n:169,city:'St. John\'s',street:'Hamlyn Road Plaza, 125-60 Hamlyn Road',phone:'(709) 368-7880',prov:'NL',url:'https://www.theupsstore.ca/169/',email:'store169@theupsstore.ca',lat:47.5340007,lon:-52.7528249},
+  {n:202,city:'Bridgewater',street:'100 High St.',phone:'(902) 527-0002',prov:'NS/PE',url:'https://www.theupsstore.ca/202/',email:'store202@theupsstore.ca',lat:44.3718223,lon:-64.5282201},
+  {n:126,city:'Dartmouth',street:'3 - 644 Portland St',phone:'(902) 434-4220',prov:'NS/PE',url:'https://www.theupsstore.ca/126/',email:'store126@theupsstore.ca',lat:44.6684434,lon:-63.5550997},
+  {n:71,city:'Halifax',street:'103 - 287 Lacewood Dr, Park West Centre',phone:'(902) 445-5050',prov:'NS/PE',url:'https://www.theupsstore.ca/71/',email:'store71@theupsstore.ca',lat:44.6630739,lon:-63.6553868},
+  {n:216,city:'Halifax',street:'1083 Queen St',phone:'(902) 423-2788',prov:'NS/PE',url:'https://www.theupsstore.ca/216/',email:'store216@theupsstore.ca',lat:44.6368674,lon:-63.5727727},
+  {n:223,city:'New Glasgow',street:'174 Archimedes St',phone:'(902) 752-1140',prov:'NS/PE',url:'https://www.theupsstore.ca/223/',email:'store223@theupsstore.ca',lat:45.5869094,lon:-62.6442277},
+  {n:198,city:'New Minas',street:'New Minas Plaza, 9049 Commercial St',phone:'(902) 681-1829',prov:'NS/PE',url:'https://www.theupsstore.ca/198/',email:'store198@theupsstore.ca',lat:45.0659745,lon:-64.4556651},
+  {n:393,city:'Sydney River',street:'417 Keltic Drive',phone:'(902) 539-9494',prov:'NS/PE',url:'https://www.theupsstore.ca/393/',email:'store393@theupsstore.ca',lat:46.1100507,lon:-60.2235572},
+  {n:141,city:'Truro',street:'Victoria Court, 200 - 14 Court St',phone:'(902) 895-7225',prov:'NS/PE',url:'https://www.theupsstore.ca/141/',email:'store141@theupsstore.ca',lat:45.3656974,lon:-63.2864971},
+  {n:54,city:'',street:'',phone:'(905) 666-1145',prov:'ON',url:'https://www.theupsstore.ca/54/',email:'store54@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:59,city:'',street:'',phone:'(905) 332-1700',prov:'ON',url:'https://www.theupsstore.ca/59/',email:'store59@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:60,city:'',street:'',phone:'(416) 484-4313',prov:'ON',url:'https://www.theupsstore.ca/60/',email:'store60@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:63,city:'',street:'',phone:'(416) 226-9487',prov:'ON',url:'https://www.theupsstore.ca/63/',email:'store63@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:234,city:'',street:'',phone:'(905) 873-2781',prov:'ON',url:'https://www.theupsstore.ca/234/',email:'store234@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:272,city:'',street:'',phone:'(905) 850-6662',prov:'ON',url:'https://www.theupsstore.ca/272/',email:'store272@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:464,city:'',street:'',phone:'(613) 392-2999',prov:'ON',url:'https://www.theupsstore.ca/464/',email:'store464@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:504,city:'',street:'992 Albion Rd., Toronto',phone:'(647) 943-9966',prov:'ON',url:'https://www.theupsstore.ca/504/',email:'store504@theupsstore.ca',lat:43.7367400,lon:-79.5628600},
+  {n:517,city:'',street:'',phone:'(905) 230-8444',prov:'ON',url:'https://www.theupsstore.ca/517/',email:'store517@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:614,city:'',street:'',phone:'(905) 569-2350',prov:'ON',url:'https://www.theupsstore.ca/614/',email:'store614@theupsstore.ca',lat:61.0666922,lon:-107.9917070},
+  {n:121,city:'Ajax',street:'Baywood Centre, 15 - 75 Bayly St W',phone:'(905) 686-8511',prov:'ON',url:'https://www.theupsstore.ca/121/',email:'store121@theupsstore.ca',lat:43.8422958,lon:-79.0224138},
+  {n:349,city:'Ajax',street:'157 Harwood Ave N, Unit 2',phone:'(905) 428-8916',prov:'ON',url:'https://www.theupsstore.ca/349/',email:'store349@theupsstore.ca',lat:43.8658187,lon:-79.0256567},
+  {n:511,city:'Alliston',street:'10 - 117 Young Street',phone:'(705) 434-4240',prov:'ON',url:'https://www.theupsstore.ca/511/',email:'store511@theupsstore.ca',lat:44.1479361,lon:-79.8840537},
+  {n:338,city:'Ancaster',street:'35 Stone Church Rd, Unit 3',phone:'(905) 648-8922',prov:'ON',url:'https://www.theupsstore.ca/338/',email:'store338@theupsstore.ca',lat:43.2256930,lon:-79.9766920},
+  {n:73,city:'Aurora',street:'Hunters Gate Plaza, 6 - 14845 Yonge St',phone:'(905) 713-1632',prov:'ON',url:'https://www.theupsstore.ca/73/',email:'store73@theupsstore.ca',lat:43.9997300,lon:-79.4675450},
+  {n:551,city:'Aurora',street:'130 Hollidge Blvd., Suite B-6',phone:'(289) 552-8551',prov:'ON',url:'https://www.theupsstore.ca/551/',email:'store551@theupsstore.ca',lat:44.0125380,lon:-79.4481586},
+  {n:16,city:'Barrie',street:'132 Commerce Park Drive, Unit K',phone:'(705) 984-0030',prov:'ON',url:'https://www.theupsstore.ca/16/',email:'store16@theupsstore.ca',lat:44.3234861,lon:-79.6917586},
+  {n:156,city:'Barrie',street:'Cedar Pointe Business Centre, 810A - 65 Cedar Pointe Dr',phone:'(705) 725-8941',prov:'ON',url:'https://www.theupsstore.ca/156/',email:'store156@theupsstore.ca',lat:44.3893208,lon:-79.6901302},
+  {n:173,city:'Barrie',street:'190 Minets Point Rd, Unit 5',phone:'(705) 733-1991',prov:'ON',url:'https://www.theupsstore.ca/173/',email:'store173@theupsstore.ca',lat:44.3893208,lon:-79.6901302},
+  {n:305,city:'Barrie',street:'13 - 4 Alliance Blvd',phone:'(705) 727-7994',prov:'ON',url:'https://www.theupsstore.ca/305/',email:'store305@theupsstore.ca',lat:44.4096594,lon:-79.6823715},
+  {n:346,city:'Belleville',street:'King George Square, A3 - 110 North Front St',phone:'(613) 967-2324',prov:'ON',url:'https://www.theupsstore.ca/346/',email:'store346@theupsstore.ca',lat:44.1756508,lon:-77.3912841},
+  {n:549,city:'Bolton',street:'12612 Hwy. 50, Unit #12A',phone:'(905) 857-5549',prov:'ON',url:'https://www.theupsstore.ca/549/',email:'store549@theupsstore.ca',lat:43.8613232,lon:-79.7130573},
+  {n:259,city:'Bowmanville',street:'91 King Street East',phone:'(905) 697-3336',prov:'ON',url:'https://www.theupsstore.ca/259/',email:'store259@theupsstore.ca',lat:43.9123735,lon:-78.6879692},
+  {n:276,city:'Bracebridge',street:'3-200 Manitoba St.',phone:'(705) 646-2153',prov:'ON',url:'https://www.theupsstore.ca/276/',email:'store276@theupsstore.ca',lat:45.0850880,lon:-79.3411058},
+  {n:461,city:'Bradford',street:'5 - 450 Holland St W',phone:'(905) 778-0111',prov:'ON',url:'https://www.theupsstore.ca/461/',email:'store461@theupsstore.ca',lat:44.1135479,lon:-79.5680996},
+  {n:167,city:'Brampton',street:'6 - 295 Queen St E, 410 & Queen St. E',phone:'(905) 453-4789',prov:'ON',url:'https://www.theupsstore.ca/167/',email:'store167@theupsstore.ca',lat:43.7325774,lon:-79.7082785},
+  {n:310,city:'Brampton',street:'160 - 2 County Court Blvd',phone:'(905) 455-0805',prov:'ON',url:'https://www.theupsstore.ca/310/',email:'store310@theupsstore.ca',lat:43.6627117,lon:-79.7203998},
+  {n:486,city:'Brampton',street:'2880 Queen Street East, Unit 4',phone:'(905) 792-9400',prov:'ON',url:'https://www.theupsstore.ca/486/',email:'store486@theupsstore.ca',lat:43.7428139,lon:-79.6981954},
+  {n:508,city:'Brampton',street:'180 Sandalwood Parkway East, Suite 6B',phone:'(905) 495-7977',prov:'ON',url:'https://www.theupsstore.ca/508/',email:'store508@theupsstore.ca',lat:43.7281977,lon:-79.7937844},
+  {n:523,city:'Brampton',street:'17 Worthington Avenue, Unit G8',phone:'(905) 497-0523',prov:'ON',url:'https://www.theupsstore.ca/523/',email:'store523@theupsstore.ca',lat:43.6820003,lon:-79.8163868},
+  {n:211,city:'Brantford',street:'Northridge Plaza, 245 King George Rd',phone:'(519) 758-1111',prov:'ON',url:'https://www.theupsstore.ca/211/',email:'store211@theupsstore.ca',lat:43.1764381,lon:-80.2801090},
+  {n:556,city:'Brooklin',street:'31 Baldwin St. N., Unit 7',phone:'(289) 536-2996',prov:'ON',url:'https://www.theupsstore.ca/556/',email:'store556@theupsstore.ca',lat:43.9557600,lon:-78.9611679},
+  {n:89,city:'Burlington',street:'Maple Mews, 1235 Fairview St',phone:'(905) 333-4543',prov:'ON',url:'https://www.theupsstore.ca/89/',email:'store89@theupsstore.ca',lat:43.3305769,lon:-79.8196616},
+  {n:111,city:'Burlington',street:'4104 Fairview St, Unit 5',phone:'(905) 632-6219',prov:'ON',url:'https://www.theupsstore.ca/111/',email:'store111@theupsstore.ca',lat:43.3617310,lon:-79.7773157},
+  {n:315,city:'Burlington',street:'1860 Appleby Line, Unit 14',phone:'(905) 315-7493',prov:'ON',url:'https://www.theupsstore.ca/315/',email:'store315@theupsstore.ca',lat:43.3915045,lon:-79.7877163},
+  {n:35,city:'Cambridge',street:'6 - 250 Dundas St S',phone:'(519) 624-1122',prov:'ON',url:'https://www.theupsstore.ca/35/',email:'store35@theupsstore.ca',lat:43.3488005,lon:-80.2774071},
+  {n:140,city:'Cambridge',street:'6 - 425 Hespeler Rd',phone:'(519) 624-4770',prov:'ON',url:'https://www.theupsstore.ca/140/',email:'store140@theupsstore.ca',lat:43.3744649,lon:-80.3186877},
+  {n:113,city:'Cobourg',street:'Victoria Place Plaza, 975A Elgin St W',phone:'(905) 373-0036',prov:'ON',url:'https://www.theupsstore.ca/113/',email:'store113@theupsstore.ca',lat:43.9595998,lon:-78.1677784},
+  {n:131,city:'Collingwood',street:'4 - 115 First St',phone:'(705) 444-2023',prov:'ON',url:'https://www.theupsstore.ca/131/',email:'store131@theupsstore.ca',lat:44.5019419,lon:-80.2265109},
+  {n:485,city:'Concord',street:'The Royal Centre, 3300 Highway 7',phone:'(905) 760-1877',prov:'ON',url:'https://www.theupsstore.ca/485/',email:'store485@theupsstore.ca',lat:43.8003622,lon:-79.4993876},
+  {n:168,city:'Cornwall',street:'Tudor Centre, 841 Sydney St, Unit 7',phone:'(613) 933-9696',prov:'ON',url:'https://www.theupsstore.ca/168/',email:'store168@theupsstore.ca',lat:45.0469989,lon:-74.7333845},
+  {n:525,city:'East Gwillimbury',street:'200 Green Ln E, Unit 5',phone:'(905) 836-9009',prov:'ON',url:'https://www.theupsstore.ca/525/',email:'store525@theupsstore.ca',lat:44.0744239,lon:-79.4801276},
+  {n:123,city:'East York',street:'82 Laird Drive',phone:'(416) 487-6901',prov:'ON',url:'https://www.theupsstore.ca/123/',email:'store123@theupsstore.ca',lat:43.7054941,lon:-79.3617101},
+  {n:3,city:'Etobicoke',street:'1750 The Queensway',phone:'(416) 626-2401',prov:'ON',url:'https://www.theupsstore.ca/3/',email:'store3@theupsstore.ca',lat:43.6149817,lon:-79.5575954},
+  {n:426,city:'Etobicoke',street:'2927 Lakeshore Blvd W',phone:'(416) 916-8873',prov:'ON',url:'https://www.theupsstore.ca/426/',email:'store426@theupsstore.ca',lat:43.6224472,lon:-79.4822192},
+  {n:295,city:'Grimsby',street:'4A - 155 Main St E',phone:'(905) 309-9111',prov:'ON',url:'https://www.theupsstore.ca/295/',email:'store295@theupsstore.ca',lat:43.1931661,lon:-79.5606770},
+  {n:47,city:'Guelph',street:'304 Stone Rd W, Unit 3',phone:'(519) 763-7171',prov:'ON',url:'https://www.theupsstore.ca/47/',email:'store47@theupsstore.ca',lat:43.5179676,lon:-80.2342652},
+  {n:82,city:'Guelph',street:'Hanlon Park Mall, 17A - 218 Silvercreek Pkwy N',phone:'(519) 822-2082',prov:'ON',url:'https://www.theupsstore.ca/82/',email:'store82@theupsstore.ca',lat:43.5460516,lon:-80.2493276},
+  {n:11,city:'Hamilton',street:'762 Upper James St',phone:'(905) 383-7000',prov:'ON',url:'https://www.theupsstore.ca/11/',email:'store11@theupsstore.ca',lat:43.2293554,lon:-79.8816125},
+  {n:20,city:'Hamilton',street:'1063 King St W',phone:'(905) 528-6474',prov:'ON',url:'https://www.theupsstore.ca/20/',email:'store20@theupsstore.ca',lat:43.2611036,lon:-79.9073379},
+  {n:100,city:'Hamilton',street:'558 Upper Gage Ave, Unit 2',phone:'(905) 383-5000',prov:'ON',url:'https://www.theupsstore.ca/100/',email:'store100@theupsstore.ca',lat:43.2282447,lon:-79.8391075},
+  {n:136,city:'Hamilton',street:'140 King St E, Unit 2',phone:'(905) 522-1971',prov:'ON',url:'https://www.theupsstore.ca/136/',email:'store136@theupsstore.ca',lat:43.2174155,lon:-79.7472246},
+  {n:163,city:'Kanata',street:'Kanata Centrum, 300 Earl Grey Dr, Unit 11',phone:'(613) 592-1443',prov:'ON',url:'https://www.theupsstore.ca/163/',email:'store163@theupsstore.ca',lat:45.3101480,lon:-75.9117674},
+  {n:7,city:'Kingston',street:'Clock Tower Plaza, 829 Norwest Rd',phone:'(613) 384-9423',prov:'ON',url:'https://www.theupsstore.ca/7/',email:'store7@theupsstore.ca',lat:44.2569030,lon:-76.5755068},
+  {n:191,city:'Kingston',street:'427 Princess St',phone:'(613) 549-4224',prov:'ON',url:'https://www.theupsstore.ca/191/',email:'store191@theupsstore.ca',lat:44.2335352,lon:-76.4928582},
+  {n:66,city:'Kitchener',street:'Highland (at Westmount), 525 Highland Rd W',phone:'(519) 744-2774',prov:'ON',url:'https://www.theupsstore.ca/66/',email:'store66@theupsstore.ca',lat:43.4345561,lon:-80.5160184},
+  {n:391,city:'Kitchener',street:'23 - 500 Fairway Rd S',phone:'(519) 893-1100',prov:'ON',url:'https://www.theupsstore.ca/391/',email:'store391@theupsstore.ca',lat:43.4208647,lon:-80.4437652},
+  {n:398,city:'Kitchener',street:'7 - 871 Victoria St N',phone:'(519) 569-7336',prov:'ON',url:'https://www.theupsstore.ca/398/',email:'store398@theupsstore.ca',lat:43.4606053,lon:-80.4749048},
+  {n:404,city:'Kitchener',street:'50 Ottawa St S',phone:'(519) 741-1404',prov:'ON',url:'https://www.theupsstore.ca/404/',email:'store404@theupsstore.ca',lat:43.4413360,lon:-80.4740269},
+  {n:438,city:'Leamington',street:'54 Erie Street South',phone:'(519) 326-6388',prov:'ON',url:'https://www.theupsstore.ca/438/',email:'store438@theupsstore.ca',lat:42.0514255,lon:-82.5997265},
+  {n:24,city:'London',street:'1673 Richmond St',phone:'(519) 850-0520',prov:'ON',url:'https://www.theupsstore.ca/24/',email:'store24@theupsstore.ca',lat:43.0253041,lon:-81.2834084},
+  {n:46,city:'London',street:'Commissioners Court Plaza, 509 Commissioners Rd W',phone:'(519) 471-0317',prov:'ON',url:'https://www.theupsstore.ca/46/',email:'store46@theupsstore.ca',lat:42.9836747,lon:-81.2496068},
+  {n:103,city:'London',street:'1326 Huron St',phone:'(519) 451-7355',prov:'ON',url:'https://www.theupsstore.ca/103/',email:'store103@theupsstore.ca',lat:43.0200940,lon:-81.2152260},
+  {n:213,city:'London',street:'8 - 611 Wonderland Rd N',phone:'(519) 657-0212',prov:'ON',url:'https://www.theupsstore.ca/213/',email:'store213@theupsstore.ca',lat:42.9981727,lon:-81.2999944},
+  {n:62,city:'Markham',street:'Sherwood Plaza, 4 - 5694 Highway 7 E',phone:'(905) 471-8930',prov:'ON',url:'https://www.theupsstore.ca/62/',email:'store62@theupsstore.ca',lat:43.8718000,lon:-79.2695197},
+  {n:329,city:'Markham',street:'7357 Woodbine Ave, Unit 1',phone:'(905) 943-9114',prov:'ON',url:'https://www.theupsstore.ca/329/',email:'store329@theupsstore.ca',lat:43.8229227,lon:-79.3499579},
+  {n:443,city:'Markham',street:'10 - 9275 Markham Road',phone:'(905) 554-1851',prov:'ON',url:'https://www.theupsstore.ca/443/',email:'store443@theupsstore.ca',lat:43.8563707,lon:-79.3376825},
+  {n:460,city:'Markham',street:'7025 Markham Rd',phone:'(905) 201-5020',prov:'ON',url:'https://www.theupsstore.ca/460/',email:'store460@theupsstore.ca',lat:43.8475169,lon:-79.2536448},
+  {n:109,city:'Milton',street:'C - 420 Main St E',phone:'(905) 878-5955',prov:'ON',url:'https://www.theupsstore.ca/109/',email:'store109@theupsstore.ca',lat:43.5185005,lon:-79.8772536},
+  {n:8,city:'Mississauga',street:'5 - 2325 Hurontario St',phone:'(905) 277-5555',prov:'ON',url:'https://www.theupsstore.ca/8/',email:'store8@theupsstore.ca',lat:43.5884727,lon:-79.6436580},
+  {n:13,city:'Mississauga',street:'Erinwood Shopping Centre, 6 - 2400 Dundas St W',phone:'(905) 823-1815',prov:'ON',url:'https://www.theupsstore.ca/13/',email:'store13@theupsstore.ca',lat:43.5884727,lon:-79.6436580},
+  {n:14,city:'Mississauga',street:'Sandalwood Square, 8 - 60 Bristol Rd E',phone:'(905) 507-0110',prov:'ON',url:'https://www.theupsstore.ca/14/',email:'store14@theupsstore.ca',lat:43.6147549,lon:-79.6615845},
+  {n:37,city:'Mississauga',street:'Southdown Plaza, 16 - 1375 Southdown Rd',phone:'(905) 855-0033',prov:'ON',url:'https://www.theupsstore.ca/37/',email:'store37@theupsstore.ca',lat:43.5884727,lon:-79.6436580},
+  {n:50,city:'Mississauga',street:'6975 Meadowvale Town Centre Circle, Unit 9',phone:'(905) 826-0123',prov:'ON',url:'https://www.theupsstore.ca/50/',email:'store50@theupsstore.ca',lat:43.5815986,lon:-79.7576422},
+  {n:80,city:'Mississauga',street:'3 - 251 Queen St S',phone:'(905) 567-3311',prov:'ON',url:'https://www.theupsstore.ca/80/',email:'store80@theupsstore.ca',lat:43.5789542,lon:-79.7100321},
+  {n:365,city:'Mississauga',street:'Credit Valley Town Plaza, F5 - 6045 Creditview Rd',phone:'(905) 567-2611',prov:'ON',url:'https://www.theupsstore.ca/365/',email:'store365@theupsstore.ca',lat:43.5996118,lon:-79.7117067},
+  {n:385,city:'Mississauga',street:'30 Eglinton Ave W #14',phone:'(905) 712-8385',prov:'ON',url:'https://www.theupsstore.ca/385/',email:'store385@theupsstore.ca',lat:43.5884727,lon:-79.6436580},
+  {n:422,city:'Mississauga',street:'137 - 1140 Burnhamthorpe Rd W',phone:'(905) 275-8877',prov:'ON',url:'https://www.theupsstore.ca/422/',email:'store422@theupsstore.ca',lat:43.5884727,lon:-79.6436580},
+  {n:529,city:'Mississauga',street:'551 Lakeshore Road E, Unit 10',phone:'(905) 891-7500',prov:'ON',url:'https://www.theupsstore.ca/529/',email:'store529@theupsstore.ca',lat:43.5673499,lon:-79.5692647},
+  {n:137,city:'Nepean',street:'900 Greenbank Rd, Unit 11E',phone:'(613) 825-8711',prov:'ON',url:'https://www.theupsstore.ca/137/',email:'store137@theupsstore.ca',lat:45.2843515,lon:-75.7562703},
+  {n:180,city:'Nepean',street:'1826 Robertson Rd, Suite 16',phone:'(613) 596-4550',prov:'ON',url:'https://www.theupsstore.ca/180/',email:'store180@theupsstore.ca',lat:45.3274750,lon:-75.8173808},
+  {n:21,city:'Newmarket',street:'Forest Green Square, 12 - 16715 Yonge St',phone:'(905) 853-8878',prov:'ON',url:'https://www.theupsstore.ca/21/',email:'store21@theupsstore.ca',lat:44.0562580,lon:-79.4617080},
+  {n:134,city:'Newmarket',street:'1111 Davis Drive, Unit 23, 404 Town Centre',phone:'(905) 853-0852',prov:'ON',url:'https://www.theupsstore.ca/134/',email:'store134@theupsstore.ca',lat:44.0680548,lon:-79.4316791},
+  {n:194,city:'Niagara Falls',street:'15 - 4025 Dorchester Rd',phone:'(905) 357-4348',prov:'ON',url:'https://www.theupsstore.ca/194/',email:'store194@theupsstore.ca',lat:43.1065603,lon:-79.0639039},
+  {n:165,city:'North York',street:'1110 Finch Ave W., Unit 40',phone:'(416) 650-9073',prov:'ON',url:'https://www.theupsstore.ca/165/',email:'store165@theupsstore.ca',lat:43.7689525,lon:-79.4744433},
+  {n:339,city:'North York',street:'1881 Steeles Ave W, Dufferin & Steeles',phone:'(416) 739-1400',prov:'ON',url:'https://www.theupsstore.ca/339/',email:'store339@theupsstore.ca',lat:43.7871870,lon:-79.4698346},
+  {n:528,city:'North York',street:'678G Sheppard Ave. East',phone:'(647) 748-0121',prov:'ON',url:'https://www.theupsstore.ca/528/',email:'store528@theupsstore.ca',lat:43.7687058,lon:-79.3798931},
+  {n:6,city:'Oakville',street:'Upper Oakville Shopping Centre, 1011 Upper Middle Rd E, C3',phone:'(905) 338-2835',prov:'ON',url:'https://www.theupsstore.ca/6/',email:'store6@theupsstore.ca',lat:43.4827025,lon:-79.6954289},
+  {n:75,city:'Oakville',street:'115 George St',phone:'(905) 842-2400',prov:'ON',url:'https://www.theupsstore.ca/75/',email:'store75@theupsstore.ca',lat:43.4459389,lon:-79.6684069},
+  {n:105,city:'Oakville',street:'200 North Service Road West, Unit 1, Dorval Crossing East',phone:'(905) 815-0242',prov:'ON',url:'https://www.theupsstore.ca/105/',email:'store105@theupsstore.ca',lat:43.4505990,lon:-79.7017550},
+  {n:263,city:'Oakville',street:'610 Ford Drive, Unit 2',phone:'(905) 849-4503',prov:'ON',url:'https://www.theupsstore.ca/263/',email:'store263@theupsstore.ca',lat:43.4882525,lon:-79.6515606},
+  {n:342,city:'Oakville',street:'Abbey Plaza, 1500 Upper Middle Rd W Unit 6',phone:'(905) 469-0414',prov:'ON',url:'https://www.theupsstore.ca/342/',email:'store342@theupsstore.ca',lat:43.4381119,lon:-79.7411218},
+  {n:524,city:'Oakville',street:'519 Dundas Street W., Unit #5',phone:'(905) 257-0990',prov:'ON',url:'https://www.theupsstore.ca/524/',email:'store524@theupsstore.ca',lat:43.4666455,lon:-79.7467136},
+  {n:562,city:'Oakville',street:'100 Bronte Road, Unit #11',phone:'(905) 582-1883',prov:'ON',url:'https://www.theupsstore.ca/562/',email:'store562@theupsstore.ca',lat:43.3939754,lon:-79.7114579},
+  {n:630,city:'Oakville',street:'6-530 Speers Road',phone:'(905) 844-6630',prov:'ON',url:'https://www.theupsstore.ca/630/',email:'store630@theupsstore.ca',lat:43.4211096,lon:-79.7150306},
+  {n:107,city:'Orillia',street:'3 - 200 Memorial Ave',phone:'(705) 327-7831',prov:'ON',url:'https://www.theupsstore.ca/107/',email:'store107@theupsstore.ca',lat:44.5801011,lon:-79.4319938},
+  {n:416,city:'Orleans',street:'9 - 2020 Lanthier Drive',phone:'(613) 830-8003',prov:'ON',url:'https://www.theupsstore.ca/416/',email:'store416@theupsstore.ca',lat:45.4653654,lon:-75.5035343},
+  {n:603,city:'Orleans',street:'2618 St Joseph Blvd Suite 300',phone:'(613) 841-3700',prov:'ON',url:'https://www.theupsstore.ca/603/',email:'store603@theupsstore.ca',lat:45.4653654,lon:-75.5035343},
+  {n:51,city:'Oshawa',street:'Kingsway Village, 27 - 1300 King St E',phone:'(905) 432-3273',prov:'ON',url:'https://www.theupsstore.ca/51/',email:'store51@theupsstore.ca',lat:43.9075204,lon:-78.8161819},
+  {n:219,city:'Oshawa',street:'1288 Ritson Rd N',phone:'(905) 576-6371',prov:'ON',url:'https://www.theupsstore.ca/219/',email:'store219@theupsstore.ca',lat:43.9335517,lon:-78.8689840},
+  {n:341,city:'Oshawa',street:'6 - 470 King St W',phone:'(905) 245-0222',prov:'ON',url:'https://www.theupsstore.ca/341/',email:'store341@theupsstore.ca',lat:43.8915591,lon:-78.8904045},
+  {n:25,city:'Ottawa',street:'1568 Merivale Rd, Unit 99',phone:'(613) 226-6810',prov:'ON',url:'https://www.theupsstore.ca/25/',email:'store25@theupsstore.ca',lat:45.3517186,lon:-75.7348278},
+  {n:102,city:'Ottawa',street:'Towngate Shopping Centre, 2446 Bank St Unit 136',phone:'(613) 739-0139',prov:'ON',url:'https://www.theupsstore.ca/102/',email:'store102@theupsstore.ca',lat:45.3527996,lon:-75.6465473},
+  {n:112,city:'Ottawa',street:'1769 St. Laurent Blvd',phone:'(613) 526-4898',prov:'ON',url:'https://www.theupsstore.ca/112/',email:'store112@theupsstore.ca',lat:45.4045646,lon:-75.6256302},
+  {n:149,city:'Ottawa',street:'532 Montreal Rd',phone:'(613) 747-9353',prov:'ON',url:'https://www.theupsstore.ca/149/',email:'store149@theupsstore.ca',lat:45.4406760,lon:-75.6457894},
+  {n:162,city:'Ottawa',street:'207 Bank St',phone:'(613) 233-2024',prov:'ON',url:'https://www.theupsstore.ca/162/',email:'store162@theupsstore.ca',lat:45.4175060,lon:-75.6980250},
+  {n:232,city:'Ottawa',street:'Alta Vista Plaza, 2647 Alta Vista Drive',phone:'(613) 737-1188',prov:'ON',url:'https://www.theupsstore.ca/232/',email:'store232@theupsstore.ca',lat:45.3733646,lon:-75.6622947},
+  {n:429,city:'Owen Sound',street:'3 - 1565 16th St E',phone:'(519) 371-2020',prov:'ON',url:'https://www.theupsstore.ca/429/',email:'store429@theupsstore.ca',lat:44.5678105,lon:-80.9430094},
+  {n:152,city:'Peterborough',street:'266 Charlotte Street',phone:'(705) 748-2639',prov:'ON',url:'https://www.theupsstore.ca/152/',email:'store152@theupsstore.ca',lat:44.3043299,lon:-78.3167839},
+  {n:155,city:'Pickering',street:'First Pickering Place, 4 - 1550 Kingston Rd',phone:'(905) 420-3131',prov:'ON',url:'https://www.theupsstore.ca/155/',email:'store155@theupsstore.ca',lat:43.8440577,lon:-79.0816328},
+  {n:379,city:'Pickering',street:'Amberlea Shopping Centre, 14B - 1822 Whites Rd',phone:'(905) 420-3800',prov:'ON',url:'https://www.theupsstore.ca/379/',email:'store379@theupsstore.ca',lat:43.8305000,lon:-79.1222045},
+  {n:22,city:'Richmond Hill',street:'Richmond Heights Shopping Centre, 35B - 10520 Yonge St',phone:'(905) 737-5277',prov:'ON',url:'https://www.theupsstore.ca/22/',email:'store22@theupsstore.ca',lat:43.8801166,lon:-79.4392925},
+  {n:29,city:'Richmond Hill',street:'24 - 155 East Beaver Creek Rd',phone:'(905) 889-2554',prov:'ON',url:'https://www.theupsstore.ca/29/',email:'store29@theupsstore.ca',lat:43.8461486,lon:-79.3782331},
+  {n:33,city:'Richmond Hill',street:'9-9580 Yonge Street',phone:'(905) 882-5958',prov:'ON',url:'https://www.theupsstore.ca/33/',email:'store33@theupsstore.ca',lat:43.8159926,lon:-79.4246270},
+  {n:376,city:'Richmond Hill',street:'19 - 13085 Yonge St',phone:'(905) 773-5006',prov:'ON',url:'https://www.theupsstore.ca/376/',email:'store376@theupsstore.ca',lat:43.8801166,lon:-79.4392925},
+  {n:138,city:'Scarborough',street:'2375 Brimley Road, Unit 3',phone:'(416) 293-8878',prov:'ON',url:'https://www.theupsstore.ca/138/',email:'store138@theupsstore.ca',lat:43.7983200,lon:-79.2724500},
+  {n:538,city:'Scarborough',street:'1896 Kennedy Road',phone:'(416) 412-1001',prov:'ON',url:'https://www.theupsstore.ca/538/',email:'store538@theupsstore.ca',lat:43.7666800,lon:-79.2818900},
+  {n:153,city:'St. Catharines',street:'Ridley Square, 12 - 111 Fourth Ave',phone:'(905) 704-0500',prov:'ON',url:'https://www.theupsstore.ca/153/',email:'store153@theupsstore.ca',lat:43.1565506,lon:-79.2632617},
+  {n:606,city:'St. Catharines',street:'420 Vansickle Rd., Inside Walmart',phone:'(905) 685-5668',prov:'ON',url:'https://www.theupsstore.ca/606/',email:'store606@theupsstore.ca',lat:43.1533397,lon:-79.2703325},
+  {n:507,city:'Stoney Creek',street:'168 Barton Street, Unit 4',phone:'(905) 662-9292',prov:'ON',url:'https://www.theupsstore.ca/507/',email:'store507@theupsstore.ca',lat:43.2127311,lon:-79.6527559},
+  {n:383,city:'Stouffville',street:'Stouffville Garden Plaza, 5 - 18 Ringwood Dr',phone:'(905) 642-5700',prov:'ON',url:'https://www.theupsstore.ca/383/',email:'store383@theupsstore.ca',lat:43.9717581,lon:-79.2454446},
+  {n:175,city:'Stratford',street:'356 Ontario St',phone:'(519) 271-0100',prov:'ON',url:'https://www.theupsstore.ca/175/',email:'store175@theupsstore.ca',lat:43.3715133,lon:-80.9719060},
+  {n:64,city:'Tecumseh',street:'Green Valley Plaza, 13300 Tecumseh Rd E',phone:'(519) 735-8494',prov:'ON',url:'https://www.theupsstore.ca/64/',email:'store64@theupsstore.ca',lat:42.3129254,lon:-82.8701208},
+  {n:85,city:'Thornhill',street:'3 - 1136 Centre St',phone:'(905) 764-5744',prov:'ON',url:'https://www.theupsstore.ca/85/',email:'store85@theupsstore.ca',lat:43.8116605,lon:-79.4461112},
+  {n:204,city:'Thornhill',street:'8171 Yonge St',phone:'(905) 763-8800',prov:'ON',url:'https://www.theupsstore.ca/204/',email:'store204@theupsstore.ca',lat:43.8015745,lon:-79.4211122},
+  {n:361,city:'Thornhill',street:'10 - 8707 Dufferin St',phone:'(905) 771-0845',prov:'ON',url:'https://www.theupsstore.ca/361/',email:'store361@theupsstore.ca',lat:43.8295267,lon:-79.4780463},
+  {n:526,city:'Thornhill',street:'6D - 7398 Yonge Street',phone:'(905) 597-5260',prov:'ON',url:'https://www.theupsstore.ca/526/',email:'store526@theupsstore.ca',lat:43.8161477,lon:-79.4245925},
+  {n:96,city:'Thunder Bay',street:'1100 Memorial Ave',phone:'(807) 623-5520',prov:'ON',url:'https://www.theupsstore.ca/96/',email:'store96@theupsstore.ca',lat:48.4042427,lon:-89.2463065},
+  {n:1,city:'Toronto',street:'104 - 1920 Ellesmere Rd',phone:'(416) 289-1029',prov:'ON',url:'https://www.theupsstore.ca/1/',email:'store1@theupsstore.ca',lat:43.6534817,lon:-79.3839347},
+  {n:4,city:'Toronto',street:'6A - 170 The Donway W',phone:'(416) 449-0999',prov:'ON',url:'https://www.theupsstore.ca/4/',email:'store4@theupsstore.ca',lat:43.7328347,lon:-79.3465545},
+  {n:10,city:'Toronto',street:'2255B Queen St E',phone:'(416) 694-3200',prov:'ON',url:'https://www.theupsstore.ca/10/',email:'store10@theupsstore.ca',lat:43.6711575,lon:-79.2941531},
+  {n:18,city:'Toronto',street:'Wedgewood Plaza, 6021 Yonge St',phone:'(416) 512-8746',prov:'ON',url:'https://www.theupsstore.ca/18/',email:'store18@theupsstore.ca',lat:43.6534817,lon:-79.3839347},
+  {n:41,city:'Toronto',street:'7B Pleasant Blvd',phone:'(416) 921-2797',prov:'ON',url:'https://www.theupsstore.ca/41/',email:'store41@theupsstore.ca',lat:43.6871150,lon:-79.3931440},
+  {n:55,city:'Toronto',street:'2869 Bloor St. West',phone:'(416) 239-7687',prov:'ON',url:'https://www.theupsstore.ca/55/',email:'store55@theupsstore.ca',lat:43.6485040,lon:-79.5056273},
+  {n:148,city:'Toronto',street:'455 Danforth Ave',phone:'(416) 406-5866',prov:'ON',url:'https://www.theupsstore.ca/148/',email:'store148@theupsstore.ca',lat:43.6777082,lon:-79.3503194},
+  {n:176,city:'Toronto',street:'Etobicoke Mews, 10 - 225 The East Mall',phone:'(416) 233-9333',prov:'ON',url:'https://www.theupsstore.ca/176/',email:'store176@theupsstore.ca',lat:43.6322365,lon:-79.5524263},
+  {n:188,city:'Toronto',street:'Pickle Barrel Plaza, 5863 Leslie St',phone:'(416) 502-8786',prov:'ON',url:'https://www.theupsstore.ca/188/',email:'store188@theupsstore.ca',lat:43.7984285,lon:-79.3690813},
+  {n:206,city:'Toronto',street:'2100 Bloor St W #6',phone:'(416) 767-5382',prov:'ON',url:'https://www.theupsstore.ca/206/',email:'store206@theupsstore.ca',lat:43.6534817,lon:-79.3839347},
+  {n:287,city:'Toronto',street:'125 - 720 King St W',phone:'(416) 366-5700',prov:'ON',url:'https://www.theupsstore.ca/287/',email:'store287@theupsstore.ca',lat:43.6462029,lon:-79.3918506},
+  {n:293,city:'Toronto',street:'250A Eglinton Ave. East',phone:'(416) 482-5855',prov:'ON',url:'https://www.theupsstore.ca/293/',email:'store293@theupsstore.ca',lat:43.7297923,lon:-79.2783637},
+  {n:311,city:'Toronto',street:'110 Cumberland St, Lower Level',phone:'(416) 968-6233',prov:'ON',url:'https://www.theupsstore.ca/311/',email:'store311@theupsstore.ca',lat:43.6703780,lon:-79.3915982},
+  {n:336,city:'Toronto',street:'52 Church Street',phone:'(416) 363-8331',prov:'ON',url:'https://www.theupsstore.ca/336/',email:'store336@theupsstore.ca',lat:43.7053053,lon:-79.5211434},
+  {n:374,city:'Toronto',street:'1154 Warden Ave',phone:'(647) 436-5986',prov:'ON',url:'https://www.theupsstore.ca/374/',email:'store374@theupsstore.ca',lat:43.7454999,lon:-79.2949655},
+  {n:386,city:'Toronto',street:'C208B-777 Bay Street',phone:'(416) 964-3794',prov:'ON',url:'https://www.theupsstore.ca/386/',email:'store386@theupsstore.ca',lat:43.6534817,lon:-79.3839347},
+  {n:421,city:'Toronto',street:'371 Front St W, Unit D1 & D2',phone:'(647) 350-0888',prov:'ON',url:'https://www.theupsstore.ca/421/',email:'store421@theupsstore.ca',lat:43.6428900,lon:-79.3921900},
+  {n:436,city:'Toronto',street:'101 - 719 Bloor Street W',phone:'(416) 645-1740',prov:'ON',url:'https://www.theupsstore.ca/436/',email:'store436@theupsstore.ca',lat:43.6480098,lon:-79.5091563},
+  {n:469,city:'Toronto',street:'3583 Sheppard Ave E, Sheppard & Birchmount, South West Corner',phone:'(647) 350-1088',prov:'ON',url:'https://www.theupsstore.ca/469/',email:'store469@theupsstore.ca',lat:43.7803600,lon:-79.2988800},
+  {n:478,city:'Toronto',street:'1 - 473 Church St',phone:'(416) 966-3008',prov:'ON',url:'https://www.theupsstore.ca/478/',email:'store478@theupsstore.ca',lat:43.7035149,lon:-79.5246151},
+  {n:479,city:'Toronto',street:'5 - 112 Elizabeth St',phone:'(416) 971-5001',prov:'ON',url:'https://www.theupsstore.ca/479/',email:'store479@theupsstore.ca',lat:43.6136583,lon:-79.4954931},
+  {n:487,city:'Toronto',street:'3093 Bathurst Street, Bathurst & Lawrence',phone:'(416) 548-5656',prov:'ON',url:'https://www.theupsstore.ca/487/',email:'store487@theupsstore.ca',lat:43.7205304,lon:-79.4296344},
+  {n:494,city:'Toronto',street:'451 Dundas Street West',phone:'(416) 901-6676',prov:'ON',url:'https://www.theupsstore.ca/494/',email:'store494@theupsstore.ca',lat:43.6531412,lon:-79.3962821},
+  {n:509,city:'Toronto',street:'264 Queens Quay West',phone:'(416) 599-1677',prov:'ON',url:'https://www.theupsstore.ca/509/',email:'store509@theupsstore.ca',lat:43.6391580,lon:-79.3859042},
+  {n:514,city:'Toronto',street:'6 Belsize Drive',phone:'(647) 748-8188',prov:'ON',url:'https://www.theupsstore.ca/514/',email:'store514@theupsstore.ca',lat:43.7005281,lon:-79.3965806},
+  {n:541,city:'Toronto',street:'463 Eglinton Avenue W',phone:'(416) 510-3355',prov:'ON',url:'https://www.theupsstore.ca/541/',email:'store541@theupsstore.ca',lat:43.7036200,lon:-79.4123700},
+  {n:619,city:'Toronto',street:'345 Bloor Street E, Unit 11',phone:'(416) 782-1422',prov:'ON',url:'https://www.theupsstore.ca/619/',email:'store619@theupsstore.ca',lat:43.6716106,lon:-79.3781127},
+  {n:93,city:'Unionville',street:'Shops of Unionville, A14 - 4261 Highway 7',phone:'(905) 415-0116',prov:'ON',url:'https://www.theupsstore.ca/93/',email:'store93@theupsstore.ca',lat:43.8696428,lon:-79.2875024},
+  {n:353,city:'Uxbridge',street:'Campbell Drive Professional Building, 2 Campbell Dr',phone:'(905) 852-7707',prov:'ON',url:'https://www.theupsstore.ca/353/',email:'store353@theupsstore.ca',lat:44.1028660,lon:-79.1261847},
+  {n:364,city:'Vaughan',street:'13 - 3120 Rutherford Rd',phone:'(905) 585-9663',prov:'ON',url:'https://www.theupsstore.ca/364/',email:'store364@theupsstore.ca',lat:43.7941544,lon:-79.5268023},
+  {n:402,city:'Vaughan',street:'Vaughan West Business Park, 6 - 6150 Highway 7',phone:'(905) 264-3435',prov:'ON',url:'https://www.theupsstore.ca/402/',email:'store402@theupsstore.ca',lat:43.7941544,lon:-79.5268023},
+  {n:451,city:'Wasaga Beach',street:'2 - 291 Main St',phone:'(705) 429-7030',prov:'ON',url:'https://www.theupsstore.ca/451/',email:'store451@theupsstore.ca',lat:44.5244800,lon:-80.0185348},
+  {n:540,city:'Waterdown',street:'255 Dundas Street E, Unit #12',phone:'(905) 690-1010',prov:'ON',url:'https://www.theupsstore.ca/540/',email:'store540@theupsstore.ca',lat:43.3318315,lon:-79.8982622},
+  {n:70,city:'Waterloo',street:'133 Weber St N',phone:'(519) 725-7880',prov:'ON',url:'https://www.theupsstore.ca/70/',email:'store70@theupsstore.ca',lat:43.4721514,lon:-80.5152947},
+  {n:135,city:'Waterloo',street:'Beechmount Plaza, 5 - 420 Erb St West',phone:'(519) 725-4266',prov:'ON',url:'https://www.theupsstore.ca/135/',email:'store135@theupsstore.ca',lat:43.4530913,lon:-80.5533766},
+  {n:195,city:'Waterloo',street:'55 Northfield Drive E.',phone:'(519) 884-4012',prov:'ON',url:'https://www.theupsstore.ca/195/',email:'store195@theupsstore.ca',lat:43.5033790,lon:-80.5282660},
+  {n:499,city:'Waterloo',street:'University Location, 256C Phillip Street',phone:'(226) 647-4995',prov:'ON',url:'https://www.theupsstore.ca/499/',email:'store499@theupsstore.ca',lat:43.4652699,lon:-80.5222961},
+  {n:286,city:'Welland',street:'Fitch Street Plaza, 27 - 200 Fitch St',phone:'(905) 788-9993',prov:'ON',url:'https://www.theupsstore.ca/286/',email:'store286@theupsstore.ca',lat:42.9922181,lon:-79.2484192},
+  {n:26,city:'Windsor',street:'The Westminster Plaza, 5060 Tecumseh Rd E',phone:'(519) 948-6888',prov:'ON',url:'https://www.theupsstore.ca/26/',email:'store26@theupsstore.ca',lat:42.2858536,lon:-82.9780695},
+  {n:304,city:'Windsor',street:'Hampton Plaza, 9 - 3041 Dougall Ave',phone:'(519) 967-9916',prov:'ON',url:'https://www.theupsstore.ca/304/',email:'store304@theupsstore.ca',lat:42.2858536,lon:-82.9780695},
+  {n:362,city:'Windsor',street:'1690 Huron Church Rd, Unit 7, Back of Plaza',phone:'(519) 977-0404',prov:'ON',url:'https://www.theupsstore.ca/362/',email:'store362@theupsstore.ca',lat:42.2860159,lon:-83.0567870},
+  {n:480,city:'Woodbridge',street:'3651 Major Mackenzie Dr. W., Major Mackenzie Dr. & Weston Rd. In Scotia Bank Plaza',phone:'(905) 832-5200',prov:'ON',url:'https://www.theupsstore.ca/480/',email:'store480@theupsstore.ca',lat:43.7848982,lon:-79.5923855},
+  {n:435,city:'Woodstock',street:'622 Dundas St',phone:'(519) 539-4877',prov:'ON',url:'https://www.theupsstore.ca/435/',email:'store435@theupsstore.ca',lat:43.1308556,lon:-80.7509019},
+  {n:381,city:'Brossard',street:'118 - 6185 boul Taschereau',phone:'(450) 890-3188',prov:'QC',url:'https://www.theupsstore.ca/381/',email:'store381@theupsstore.ca',lat:45.4554579,lon:-73.4678695},
+  {n:343,city:'Dollard-des-Ormeaux',street:'Place du Marché, 3484 boul des Sources',phone:'(514) 684-1818',prov:'QC',url:'https://www.theupsstore.ca/343/',email:'store343@theupsstore.ca',lat:45.4842300,lon:-73.8064547},
+  {n:222,city:'Ile des Soeurs',street:'11 - 38 Place du Commerce',phone:'(514) 769-6245',prov:'QC',url:'https://www.theupsstore.ca/222/',email:'store222@theupsstore.ca',lat:45.4601811,lon:-73.5482390},
+  {n:120,city:'Kirkland',street:'3551 boul. St-Charles',phone:'(514) 694-6245',prov:'QC',url:'https://www.theupsstore.ca/120/',email:'store120@theupsstore.ca',lat:45.4574688,lon:-73.8621367},
+  {n:132,city:'L’Île-Perrot',street:'Carrefour Don Quichotte, 15-101 boul. Don Quichotte',phone:'(514) 425-6245',prov:'QC',url:'https://www.theupsstore.ca/132/',email:'store132@theupsstore.ca',lat:45.3908981,lon:-73.9643888},
+  {n:355,city:'Lasalle',street:'8457 Newman Blvd',phone:'(514) 364-3877',prov:'QC',url:'https://www.theupsstore.ca/355/',email:'store355@theupsstore.ca',lat:45.4323226,lon:-73.6319713},
+  {n:250,city:'Laval',street:'1804 boul Le Corbusier',phone:'(450) 681-6245',prov:'QC',url:'https://www.theupsstore.ca/250/',email:'store250@theupsstore.ca',lat:45.5677964,lon:-73.7359411},
+  {n:255,city:'Laval',street:'43 Samson Blvd',phone:'(450) 689-4666',prov:'QC',url:'https://www.theupsstore.ca/255/',email:'store255@theupsstore.ca',lat:45.5220074,lon:-73.7895118},
+  {n:510,city:'Mascouche',street:'500 Montée Masson, Suite 103',phone:'(450) 313-1221',prov:'QC',url:'https://www.theupsstore.ca/510/',email:'store510@theupsstore.ca',lat:45.7241889,lon:-73.6194177},
+  {n:306,city:'Montreal',street:'765 Beaubien St E',phone:'(514) 278-9119',prov:'QC',url:'https://www.theupsstore.ca/306/',email:'store306@theupsstore.ca',lat:45.5031824,lon:-73.5698065},
+  {n:344,city:'Montreal',street:'1055 rue Lucien L Allier',phone:'(514) 932-6245',prov:'QC',url:'https://www.theupsstore.ca/344/',email:'store344@theupsstore.ca',lat:45.4955746,lon:-73.5724547},
+  {n:354,city:'Montreal',street:'9150 Boulevard de l Acadie, Acadie corner Legendre / Main entrance in the parking behind the building',phone:'(514) 667-3980',prov:'QC',url:'https://www.theupsstore.ca/354/',email:'store354@theupsstore.ca',lat:45.5320769,lon:-73.6542695},
+  {n:459,city:'Montreal',street:'3450 St-Denis Street, Sherbrooke Metro Station',phone:'(514) 907-1577',prov:'QC',url:'https://www.theupsstore.ca/459/',email:'store459@theupsstore.ca',lat:45.5031824,lon:-73.5698065},
+  {n:505,city:'Montreal',street:'5920 boulevard Gouin Ouest',phone:'(514) 312-5555',prov:'QC',url:'https://www.theupsstore.ca/505/',email:'store505@theupsstore.ca',lat:45.5315140,lon:-73.7212387},
+  {n:545,city:'Montreal',street:'5400 Rue Jean-Talon O, à/In Walmart',phone:'(514) 487-3030',prov:'QC',url:'https://www.theupsstore.ca/545/',email:'store545@theupsstore.ca',lat:45.5031824,lon:-73.5698065},
+  {n:340,city:'Montréal',street:'925 Boul de Maisonneuve Ouest',phone:'(514) 288-8777',prov:'QC',url:'https://www.theupsstore.ca/340/',email:'store340@theupsstore.ca',lat:45.5026203,lon:-73.5735945},
+  {n:395,city:'Piedmont',street:'7 - 695 Chemin Avila',phone:'(450) 227-0044',prov:'QC',url:'https://www.theupsstore.ca/395/',email:'store395@theupsstore.ca',lat:45.8992484,lon:-74.1313508},
+  {n:447,city:'Saint Hubert',street:'5184 boul Cousineau',phone:'(450) 812-7877',prov:'QC',url:'https://www.theupsstore.ca/447/',email:'store447@theupsstore.ca',lat:45.5028055,lon:-73.4263934},
+  {n:363,city:'Saint-Léonard',street:'6683 Rue Jean-Talon E',phone:'(514) 448-7360',prov:'QC',url:'https://www.theupsstore.ca/363/',email:'store363@theupsstore.ca',lat:45.5867100,lon:-73.5969488},
+  {n:488,city:'St-Eustache',street:'437 Blvd. Arthur Sauvé',phone:'(450) 623-9000',prov:'QC',url:'https://www.theupsstore.ca/488/',email:'store488@theupsstore.ca',lat:45.5598685,lon:-73.8866255},
+  {n:360,city:'Vaudreuil-Dorion',street:'3050 Boul De la Gare, à/In Walmart',phone:'(450) 319-1008',prov:'QC',url:'https://www.theupsstore.ca/360/',email:'store360@theupsstore.ca',lat:45.3951890,lon:-74.0581574},
+  {n:224,city:'Ville Mont-Royal',street:'2400 Chemin Lucerne',phone:'(514) 341-6245',prov:'QC',url:'https://www.theupsstore.ca/224/',email:'store224@theupsstore.ca',lat:45.5064040,lon:-73.6616316},
+  {n:522,city:'Prince Albert',street:'599 - 28th St. W.',phone:'(306) 763-7877',prov:'SK',url:'https://www.theupsstore.ca/522/',email:'store522@theupsstore.ca',lat:53.2020289,lon:-105.7558962},
+  {n:228,city:'Regina',street:'4246 Albert St',phone:'(306) 522-6237',prov:'SK',url:'https://www.theupsstore.ca/228/',email:'store228@theupsstore.ca',lat:50.4511633,lon:-104.6180278},
+  {n:32,city:'Saskatoon',street:'Bedford Square, 8B - 3110 8th St E',phone:'(306) 955-5977',prov:'SK',url:'https://www.theupsstore.ca/32/',email:'store32@theupsstore.ca',lat:52.1318020,lon:-106.6607670},
+  {n:420,city:'Saskatoon',street:'318 - 21st Street East',phone:'(306) 651-2347',prov:'SK',url:'https://www.theupsstore.ca/420/',email:'store420@theupsstore.ca',lat:52.1265850,lon:-106.6612054},
+  {n:468,city:'Saskatoon',street:'Unit 2A - 15 Worobetz Place',phone:'(306) 384-6666',prov:'SK',url:'https://www.theupsstore.ca/468/',email:'store468@theupsstore.ca',lat:52.1318020,lon:-106.6607670},
+  {n:516,city:'Saskatoon',street:'116 - 2723 Faithfull Avenue',phone:'(306) 979-6699',prov:'SK',url:'https://www.theupsstore.ca/516/',email:'store516@theupsstore.ca',lat:52.1318020,lon:-106.6607670},
+];
+
+
+const map = L.map('map',{
+  preferCanvas:true,
+  zoomSnap:0.25,
+  zoomDelta:0.5,
+  wheelPxPerZoomLevel:60,
+  wheelDebounceTime:40,
+  scrollWheelZoom:true,
+  zoomAnimation:true,
+  fadeAnimation:true,
+  markerZoomAnimation:true,
+  inertia:true
+}).setView([56.13,-106.34],4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:19,attribution:'&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+let cluster = L.markerClusterGroup({
+  showCoverageOnHover:false,
+  maxClusterRadius:45,
+  animate:true,
+  animateAddingMarkers:false,
+  chunkedLoading:true,
+  spiderfyOnMaxZoom:true,
+  disableClusteringAtZoom:11,
+  iconCreateFunction:function(c){
+    const count = c.getChildCount();
+    return L.divIcon({
+      html:'<div class="ups-cluster"><img src="ups-logo.png" alt="UPS"/><span class="badge">'+count+'</span></div>',
+      className:'',
+      iconSize:[40,40],
+      iconAnchor:[20,20]
+    });
+  }
+});
+
+function makeIcon(){
+  return L.divIcon({className:'',html:'<div class="ups-pin"><img src="ups-logo.png" alt="UPS"/></div>',iconSize:[40,40],iconAnchor:[20,20]});
+}
+const upsIcon = makeIcon();
+function popupHtml(s){
+  return '<h3>The UPS Store #'+s.n+'</h3>'
+    +'<span class="prov">'+s.prov+'</span>'
+    +'<div class="row">'+s.street+'<br>'+s.city+'</div>'
+    +'<div class="row"><b>Phone:</b> <a href="tel:'+s.phone.replace(/[^0-9]/g,'')+'">'+s.phone+'</a></div>'
+    +'<div class="row"><b>Email:</b> <a href="mailto:'+s.email+'">'+s.email+'</a></div>'
+    +'<div class="row"><a href="'+s.url+'" target="_blank">Store Page</a> &nbsp;|&nbsp; <a href="https://www.google.com/maps/search/?api=1&query='+s.lat+','+s.lon+'" target="_blank">Directions</a></div>';
+}
+const PROV_VIEWS = {
+  'AB':[[53.9,-116.6],6],
+  'BC':[[53.7,-124.0],5.5],
+  'MB':[[53.7,-98.8],5.5],
+  'NB':[[46.5,-66.5],7],
+  'NL':[[53.1,-57.6],5],
+  'NS/PE':[[45.5,-63.0],7],
+  'ON':[[49.3,-84.7],5],
+  'QC':[[52.9,-73.5],5],
+  'SK':[[54.0,-106.0],5.5]
+};
+const provSel = document.getElementById('provFilter');
+const numSel  = document.getElementById('numFilter');
+const numList = document.getElementById('storeList');
+
+function fillNumOptions(prov){
+  const filtered = stores.filter(s=>!prov || s.prov===prov)
+                         .sort((a,b)=>a.n-b.n);
+  numList.innerHTML = filtered.map(s=>'<option value="'+s.n+'">#'+s.n+' - '+s.city+', '+s.prov+'</option>').join('');
+}
+
+function render(){
+  const prov = provSel.value;
+  const rawNum = numSel.value.trim();
+  const parsed = parseInt(rawNum,10);
+  const num = rawNum && !isNaN(parsed) ? parsed : null;
+  cluster.clearLayers();
+  const matches = [];
+  stores.forEach(s=>{
+    if(prov && s.prov!==prov) return;
+    if(num !== null && s.n!==num) return;
+    const m = L.marker([s.lat,s.lon],{icon:upsIcon});
+    m.bindPopup(popupHtml(s));
+    m.on('click', function(){
+      map.flyTo([s.lat, s.lon], 16, {duration:1.2, easeLinearity:0.25});
+    });
+    cluster.addLayer(m);
+    matches.push(s);
+  });
+  map.addLayer(cluster);
+  document.getElementById('count').textContent = matches.length+' store'+(matches.length===1?'':'s');
+  if(num !== null && matches.length===1){
+    map.flyTo([matches[0].lat, matches[0].lon], 14, {duration:1.8, easeLinearity:0.2});
+    setTimeout(()=>{
+      const first = cluster.getLayers()[0];
+      if(first){ cluster.zoomToShowLayer(first, ()=>first.openPopup()); }
+    },1400);
+  } else if(prov && PROV_VIEWS[prov]){
+    map.flyTo(PROV_VIEWS[prov][0], PROV_VIEWS[prov][1], {duration:1.8, easeLinearity:0.2});
+  } else if(!prov && num===null){
+    map.flyTo([56.13,-106.34], 4, {duration:1.8, easeLinearity:0.2});
+  }
+}
+
+// Province changed -> refill store dropdown to only stores in that province
+provSel.addEventListener('change', function(){
+  fillNumOptions(provSel.value);
+  render();
+});
+
+// Store number typed/changed -> auto-set province if valid, collapse list to just this store
+function onNumChange(){
+  const n = parseInt(numSel.value,10);
+  if(!isNaN(n)){
+    const s = stores.find(x=>x.n===n);
+    if(s){
+      if(provSel.value !== s.prov) provSel.value = s.prov;
+      numList.innerHTML = '<option value="'+s.n+'">#'+s.n+' - '+s.city+', '+s.prov+'</option>';
+    }
+  } else if(numSel.value === ''){
+    fillNumOptions(provSel.value);
+  }
+  render();
+}
+numSel.addEventListener('input', onNumChange);
+numSel.addEventListener('change', onNumChange);
+
+document.getElementById('clearBtn').addEventListener('click', function(){
+  provSel.value = '';
+  fillNumOptions('');
+  numSel.value = '';
+  render();
+});
+
+fillNumOptions('');
+render();
+</script>
+</body>
+</html>
+
